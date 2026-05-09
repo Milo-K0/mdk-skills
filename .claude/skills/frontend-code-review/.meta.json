@@ -1,0 +1,6 @@
+{
+  "name": "frontend-code-review",
+  "version": "1.0.0",
+  "description": "前端代码全面审查，含 React/Vue/Angular/原生 JS/TS 项目",
+  "tags": ["frontend", "review", "react", "vue", "angular"]
+}

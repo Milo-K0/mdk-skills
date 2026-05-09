@@ -1,0 +1,6 @@
+{
+  "name": "agentation",
+  "version": "1.0.0",
+  "description": "Agentation React 可视化反馈工具栏",
+  "tags": ["react", "ui", "debug"]
+}

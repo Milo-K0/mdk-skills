@@ -1,0 +1,64 @@
+{
+  "skills": {
+    "simplify": {
+      "enabled": true,
+      "description": "审查变更代码，确保复用性、质量和效率"
+    },
+    "loop": {
+      "enabled": true,
+      "description": "按固定间隔重复执行提示词或命令"
+    },
+    "claude-api": {
+      "enabled": true,
+      "description": "构建、调试和优化 Claude API / Anthropic SDK 应用"
+    },
+    "agentation": {
+      "enabled": true,
+      "description": "Agentation React 可视化反馈工具栏"
+    },
+    "frontend-code-review": {
+      "enabled": true,
+      "description": "前端代码全面审查"
+    },
+    "frontend-design": {
+      "enabled": true,
+      "description": "创意前端界面设计，落地页/品牌页/营销页"
+    },
+    "skill-creator": {
+      "enabled": true,
+      "description": "创建和更新技能指令"
+    },
+    "ui-ux-pro-max": {
+      "enabled": true,
+      "description": "UI/UX 设计智能系统，50 种样式，21 种配色方案"
+    },
+    "vue": {
+      "enabled": true,
+      "description": "Vue 3 组件/组合式函数开发，提供 Composition API 最佳实践"
+    },
+    "init": {
+      "enabled": true,
+      "description": "初始化 CLAUDE.md 项目文档"
+    },
+    "review": {
+      "enabled": true,
+      "description": "Pull Request 代码审查"
+    },
+    "security-review": {
+      "enabled": true,
+      "description": "待变更代码安全审查"
+    },
+    "fe-biz-patterns": {
+      "enabled": true,
+      "description": "前端业务模式库，loading/滚动加载/导入导出/批量操作/表单联动/大列表渲染/Service层封装/Pinia Store模式/分页数据管理等常见业务场景"
+    }
+  },
+  "always_apply_skills": [
+    "simplify",
+    "frontend-design",
+    "vue",
+    "frontend-code-review",
+    "ui-ux-pro-max",
+    "security-review"
+  ]
+}
