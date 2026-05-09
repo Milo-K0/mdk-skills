@@ -1,6 +1,0 @@
-{
-  "name": "fe-biz-patterns",
-  "version": "1.0.0",
-  "description": "小马自己的前端业务模式库，收录小马在前端业务中沉淀的方案和最佳实践",
-  "tags": ["frontend", "pattern", "vue", "react"]
-}

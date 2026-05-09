@@ -212,6 +212,22 @@ function getPackageSkills(packageDir) {
 /**
  * 获取用户已安装的技能及其 settings 中的 enabled 状态
  */
+/**
+ * 解析技能源路径：
+ * 优先从 settings.json 的 _skill_source 字段读取（本地开发模式）
+ * 没有则回退到包目录（普通用户模式）
+ */
+function getSkillsSource(projectRoot, fallbackDir) {
+  const settingsPath = path.join(projectRoot, ".claude", "settings.json");
+  if (fs.existsSync(settingsPath)) {
+    try {
+      const s = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
+      if (s._skill_source) return s._skill_source;
+    } catch {}
+  }
+  return fallbackDir;
+}
+
 function getUserSkills(claudeDest) {
   const skillsDest = path.join(claudeDest, "skills");
   if (!fs.existsSync(skillsDest)) return [];
@@ -253,4 +269,5 @@ module.exports = {
   installSettings,
   getPackageSkills,
   getUserSkills,
+  getSkillsSource,
 };

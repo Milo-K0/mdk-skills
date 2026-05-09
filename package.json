@@ -1,7 +1,7 @@
 {
-  "name": "dk-frontend-skills",
-  "version": "2.1.3",
-  "description": "dk-engineer - 幽默沉稳靠谱的前端开发助手 Claude Skills 配置包，一键注入 .claude/ 技能目录和 CLAUDE.md 人设配置",
+  "name": "mdk-skills",
+  "version": "2.1.8",
+  "description": "mdk-engineer - 沉稳靠谱的前端开发助手 Claude Skills 配置包，一键注入 .claude/ 技能目录和 CLAUDE.md 人设配置",
   "author": "XiaoMa",
   "license": "MIT",
   "private": false,
@@ -11,7 +11,7 @@
     "scripts/"
   ],
   "bin": {
-    "dk-skills": "./scripts/cli.js"
+    "mdk-skills": "./scripts/cli.js"
   },
   "scripts": {
     "postinstall": "node scripts/copy-skills.js"

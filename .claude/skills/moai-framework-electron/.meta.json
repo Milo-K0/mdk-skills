@@ -1,6 +1,0 @@
-{
-  "name": "moai-framework-electron",
-  "version": "1.0.0",
-  "description": "Electron 桌面应用开发，含主进程/渲染进程/IPC/自动更新/打包",
-  "tags": ["electron", "desktop", "node"]
-}

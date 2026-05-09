@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "profiles": [
+    {
+      "id": "vue3-frontend",
+      "name": "Vue3 前端专项",
+      "description": "Vue3 技术栈 | 业务架构 | 界面设计 | 代码规范评审",
+      "skills": [
+        "vue",
+        "v3-fe-biz-patterns",
+        "frontend-design",
+        "frontend-code-review",
+        "ui-ux-pro-max",
+        "skill-creator"
+      ],
+      "always_apply": [
+        "vue",
+        "frontend-design",
+        "frontend-code-review",
+        "ui-ux-pro-max"
+      ]
+    },
+    {
+      "id": "react-frontend",
+      "name": "React 前端专项",
+      "description": "React 技术栈 | 界面设计 | 代码评审 | 通用前端能力",
+      "skills": [
+        "frontend-design",
+        "frontend-code-review",
+        "ui-ux-pro-max",
+        "skill-creator"
+      ],
+      "always_apply": [
+        "frontend-design",
+        "frontend-code-review",
+        "ui-ux-pro-max"
+      ]
+    },
+    {
+      "id": "backend-java",
+      "name": "Java 后端开发",
+      "description": "接口架构设计 | 数据库建模 | Java 后端体系能力",
+      "skills": ["skill-creator"],
+      "always_apply": []
+    },
+    {
+      "id": "backend-python",
+      "name": "Python 后端开发",
+      "description": "接口架构设计 | 数据层设计 | Python 后端体系能力",
+      "skills": ["skill-creator"],
+      "always_apply": []
+    },
+    {
+      "id": "backend-node",
+      "name": "Node.js 后端开发",
+      "description": "接口架构设计 | 服务端架构 | Node 后端体系能力",
+      "skills": ["skill-creator"],
+      "always_apply": []
+    },
+    {
+      "id": "custom",
+      "name": "自定义技能组合",
+      "description": "自由勾选技能项，按需个性化配置",
+      "skills": null
+    }
+  ]
+}

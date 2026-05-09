@@ -2,7 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { getPackageSkills, getUserSkills } = require("./core");
+const { getPackageSkills, getUserSkills, getSkillsSource } = require("./core");
 
 // npx 运行时：process.cwd() 是用户项目目录
 // __dirname 是包内 scripts/ 目录
@@ -15,10 +15,11 @@ const projectRoot = (() => {
   }
 })();
 const packageDir = path.join(__dirname, "..");
+const skillsSource = getSkillsSource(projectRoot, packageDir);
 const claudeDest = path.join(projectRoot, ".claude");
 const skillsDest = path.join(claudeDest, "skills");
 const settingsPath = path.join(claudeDest, "settings.json");
-const pkgSkillsSource = path.join(packageDir, ".claude", "skills");
+const pkgSkillsSource = path.join(skillsSource, ".claude", "skills");
 
 // ---------- 文件写入 ----------
 
@@ -105,7 +106,7 @@ function installSelectedSkills(selectedNames) {
   writeSettings(settings);
 
   // 安装 CLAUDE.md（没有才装）
-  const mdSource = path.join(packageDir, "CLAUDE.md");
+  const mdSource = path.join(skillsSource, "CLAUDE.md");
   const mdDest = path.join(projectRoot, "CLAUDE.md");
   if (fs.existsSync(mdSource) && !fs.existsSync(mdDest)) {
     fs.copyFileSync(mdSource, mdDest);
@@ -115,16 +116,169 @@ function installSelectedSkills(selectedNames) {
   return installedCount;
 }
 
+// ---------- 场景选择（场景 → 一键装技能） ----------
+
+function loadProfiles() {
+  const profilesPath = path.join(skillsSource, ".claude", "profiles.json");
+  if (!fs.existsSync(profilesPath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(profilesPath, "utf-8")).profiles;
+  } catch {
+    return null;
+  }
+}
+
+function applyProfile(profile) {
+  const pkgSkills = fs.readdirSync(pkgSkillsSource);
+  const settings = readSettings();
+
+  // 确定要启用的技能列表
+  let selected;
+  if (profile.skills === null) {
+    // null 表示"自定义"，不做操作，由调用方处理
+    return;
+  } else if (profile.skills.length === 0) {
+    selected = [];
+  } else {
+    // 只取包内实际存在的技能
+    selected = profile.skills.filter((s) => pkgSkills.includes(s));
+  }
+
+  // 装启用的、删禁用的
+  if (!fs.existsSync(skillsDest)) {
+    fs.mkdirSync(skillsDest, { recursive: true });
+  }
+  for (const name of pkgSkills) {
+    const src = path.join(pkgSkillsSource, name);
+    const dest = path.join(skillsDest, name);
+    if (selected.includes(name)) {
+      if (!fs.existsSync(dest)) {
+        try {
+          copyDirSync(src, dest);
+        } catch (err) {
+          console.error(`  ❌ 安装技能 "${name}" 失败:`, err.message);
+        }
+      }
+    } else {
+      if (fs.existsSync(dest)) {
+        fs.rmSync(dest, { recursive: true, force: true });
+      }
+    }
+  }
+
+  // 更新 settings
+  if (!settings.skills) settings.skills = {};
+  for (const name of pkgSkills) {
+    const enabled = selected.includes(name);
+    if (!settings.skills[name]) settings.skills[name] = {};
+    settings.skills[name].enabled = enabled;
+  }
+
+  // 更新 always_apply_skills
+  if (profile.always_apply) {
+    settings.always_apply_skills = profile.always_apply;
+  }
+
+  // 记录当前活动场景
+  settings._active_profile = profile.id;
+  writeSettings(settings);
+
+  // 安装 CLAUDE.md（没有才装）
+  const mdSource = path.join(skillsSource, "CLAUDE.md");
+  const mdDest = path.join(projectRoot, "CLAUDE.md");
+  if (fs.existsSync(mdSource) && !fs.existsSync(mdDest)) {
+    fs.copyFileSync(mdSource, mdDest);
+    console.log("  📝 CLAUDE.md 已创建\n");
+  }
+
+  // 输出结果
+  const enabledCount = selected.length;
+  const disabledCount = pkgSkills.length - enabledCount;
+  console.log(`\n  ✅ 已切换到「${profile.name}」`);
+  console.log(`    启用 ${enabledCount} 个技能，停用 ${disabledCount} 个\n`);
+}
+
+async function startSceneSelection() {
+  const { select } = await import("@inquirer/prompts");
+  const chalk = (await import("chalk")).default;
+  const profiles = loadProfiles();
+  const settings = readSettings();
+  const activeProfile = settings._active_profile;
+  const hasExistingInstall = fs.existsSync(claudeDest);
+
+  const choices = profiles.map((p) => {
+    const isActive = p.id === activeProfile;
+    const prefix = isActive ? chalk.green("● ") : "  ";
+    return {
+      name: prefix + p.name,
+      value: p.id,
+      description: isActive
+        ? chalk.dim("当前场景 · ") + (p.description || "")
+        : p.description || "",
+    };
+  });
+
+  // 底部加个分隔
+  choices.push(
+    { name: chalk.dim("────────────────"), value: "__sep__", description: "" },
+    { name: "  查看技能清单", value: "__list__", description: "列出所有技能状态" },
+  );
+
+  const selectedId = await select({
+    message: hasExistingInstall
+      ? "选择开发场景（切换将自动调整技能）"
+      : "选择你的开发场景",
+    instructions: `(↑↓ 导航, Enter 确认)`,
+    choices,
+    pageSize: 10,
+    loop: false,
+  });
+
+  if (selectedId === "__sep__") {
+    return startSceneSelection();
+  }
+
+  if (selectedId === "__list__") {
+    await cmdList();
+    // 看完列表再回到场景选择
+    console.log("");
+    return startSceneSelection();
+  }
+
+  const profile = profiles.find((p) => p.id === selectedId);
+
+  if (profile.skills === null) {
+    // "自定义选择" → 跳到 checkbox
+    await startInteractiveMenu();
+    return;
+  }
+
+  if (profile.id === activeProfile) {
+    // 选的已经是当前场景，问要不要微调
+    const { confirm } = await import("@inquirer/prompts");
+    const tweak = await confirm({
+      message: "已是当前场景，是否进入自定义模式微调技能？",
+      default: false,
+    });
+    if (tweak) {
+      await startInteractiveMenu();
+    }
+    return;
+  }
+
+  applyProfile(profile);
+}
+
 // ---------- 命令：list ----------
 
 async function cmdList() {
   if (!fs.existsSync(claudeDest)) {
-    console.log("\n  ⚠️  尚未安装技能，请先运行 npx dk-frontend-skills\n");
+    console.log("\n  ⚠️  尚未安装技能，请先运行 npx mdk-skills\n");
     return;
   }
 
   const chalk = (await import("chalk")).default;
-  const pkgSkills = getPackageSkills(packageDir);
+  const pkgSkills = getPackageSkills(skillsSource);
   const userSkills = getUserSkills(claudeDest);
 
   const skillMap = new Map();
@@ -137,7 +291,7 @@ async function cmdList() {
 
   const allSkills = [...skillMap.values()];
 
-  console.log(`\n${chalk.bold("📋 dk-frontend-skills 技能清单")}\n`);
+  console.log(`\n${chalk.bold("📋 mdk-skills 技能清单")}\n`);
   console.log(
     `  ${chalk.dim("状态        技能名                版本    描述")}`,
   );
@@ -156,7 +310,7 @@ async function cmdList() {
   }
 
   console.log(
-    `\n  ${chalk.cyan("💡")} ${chalk.dim("运行 npx dk-frontend-skills 进入交互选择模式")}\n`,
+    `\n  ${chalk.cyan("💡")} ${chalk.dim("运行 npx mdk-skills 进入场景选择")}\n`,
   );
 }
 
@@ -170,10 +324,10 @@ async function startInteractiveMenu() {
     return;
   }
 
-  const pkgSkills = getPackageSkills(packageDir);
+  const pkgSkills = getPackageSkills(skillsSource);
 
   if (pkgSkills.length === 0) {
-    console.log("  ⚠️  包内没有可用技能\n");
+    console.log("  ⚠️  没有可用技能\n");
     return;
   }
 
@@ -220,37 +374,137 @@ async function startInteractiveMenu() {
   console.log(`\n  ✅ 技能安装完成 ${summary}\n`);
 }
 
+// ---------- 本地源连接管理 ----------
+
+function cmdConnect(repoPath) {
+  if (!repoPath) {
+    console.log("  ⚠️  用法：npx mdk-skills connect <仓库路径>\n");
+    return;
+  }
+
+  repoPath = path.resolve(repoPath);
+
+  if (!fs.existsSync(path.join(repoPath, ".claude", "skills"))) {
+    console.log(`  ❌ 路径 "${repoPath}" 下没有找到 .claude/skills/\n`);
+    return;
+  }
+
+  const settings = readSettings();
+  settings._skill_source = repoPath;
+  writeSettings(settings);
+
+  console.log(`  ✅ 已绑定技能源: ${repoPath}\n`);
+  console.log(`  💡 运行 npx mdk-skills sync 同步技能\n`);
+}
+
+async function cmdSync() {
+  const settings = readSettings();
+  const sourcePath = settings._skill_source;
+
+  if (!sourcePath) {
+    console.log("  ⚠️  尚未绑定技能源，请先运行 npx mdk-skills connect <路径>\n");
+    return;
+  }
+
+  if (!fs.existsSync(path.join(sourcePath, ".claude", "skills"))) {
+    console.log(`  ❌ 绑定的路径 "${sourcePath}" 已失效或已移动\n`);
+    return;
+  }
+
+  const { backupDir, installSkills, installSettings } = require("./core");
+  const logFile = path.join(claudeDest, ".install.log");
+
+  if (fs.existsSync(claudeDest)) {
+    backupDir(claudeDest);
+  }
+
+  const results = installSkills(
+    path.join(sourcePath, ".claude", "skills"),
+    skillsDest,
+    logFile,
+  );
+
+  installSettings(path.join(sourcePath, ".claude"), claudeDest, logFile);
+
+  // 复制 CLAUDE.md
+  const mdSource = path.join(sourcePath, "CLAUDE.md");
+  const mdDest = path.join(projectRoot, "CLAUDE.md");
+  if (fs.existsSync(mdSource)) {
+    fs.copyFileSync(mdSource, mdDest);
+  }
+
+  const installed = results.filter((r) => r.action === "installed").length;
+  const updated = results.filter((r) => r.action === "updated").length;
+  const skipped = results.filter((r) => r.action === "skipped").length;
+
+  console.log(`\n  ✅ 技能同步完成`);
+  if (installed > 0) console.log(`    新装 ${installed} 个`);
+  if (updated > 0) console.log(`    更新 ${updated} 个`);
+  if (skipped > 0) console.log(`    跳过 ${skipped} 个（无变化）`);
+  console.log("");
+}
+
+function cmdDisconnect() {
+  const settings = readSettings();
+  if (!settings._skill_source) {
+    console.log("  ⚠️  当前未绑定任何技能源\n");
+    return;
+  }
+
+  const oldPath = settings._skill_source;
+  delete settings._skill_source;
+  writeSettings(settings);
+
+  console.log(`  ✅ 已断开技能源: ${oldPath}\n`);
+  console.log(`  💡 恢复为使用 npm 包内置技能\n`);
+}
+
 // ---------- 主入口 ----------
 
-const COMMANDS = ["list", "enable", "disable"];
+const COMMANDS = ["list", "connect", "sync", "disconnect"];
 
 async function main() {
   const command = process.argv[2];
   const args = process.argv.slice(3);
 
   if (!command) {
-    await startInteractiveMenu();
+    const profiles = loadProfiles();
+    if (profiles) {
+      await startSceneSelection();
+    } else {
+      // 没有 profiles.json 时回退到原来的 checkbox
+      await startInteractiveMenu();
+    }
   } else if (command === "--help" || command === "-h") {
     console.log(`
-  dk-frontend-skills CLI
+  mdk-skills CLI
 
   用法:
-    npx dk-frontend-skills             交互式选择并安装技能
-    npx dk-frontend-skills list        查看已安装的技能
-    npx dk-frontend-skills --help      显示帮助
+    npx mdk-skills             场景选择 → 一键安装对应技能
+    npx mdk-skills list        查看已安装的技能
+    npx mdk-skills connect     绑定本地技能源仓库路径
+    npx mdk-skills sync        从绑定的源同步技能
+    npx mdk-skills disconnect  解绑本地源，恢复使用 npm 包内置技能
+    npx mdk-skills --help      显示帮助
 
-  首次运行会自动创建 .claude/ 目录，勾选要安装的技能即可
+  首次运行选择场景后自动配置技能和 CLAUDE.md
+  再次运行可切换场景或进入自定义模式微调
 
   示例:
-    npx dk-frontend-skills
-    npx dk-frontend-skills list
+    npx mdk-skills connect D:/dev/mdk-skills
+    npx mdk-skills sync
+    npx mdk-skills disconnect
+    npx mdk-skills
+    npx mdk-skills list
 `);
   } else if (command === "list") {
     await cmdList();
-  } else if (command === "enable" || command === "disable") {
-    console.log(
-      `  ⚠️  该命令已废弃，请直接运行 npx dk-frontend-skills 使用交互菜单\n`,
-    );
+  } else if (command === "connect") {
+    cmdConnect(args[0]);
+  } else if (command === "sync") {
+    await cmdSync();
+  } else if (command === "disconnect") {
+    cmdDisconnect();
   } else {
     console.log(`  未知命令: ${command}\n  可用: ${COMMANDS.join(", ")}\n`);
     process.exit(1);

@@ -28,7 +28,7 @@ const logFile = path.join(claudeDest, ".install.log");
 
 // ===================== 主流程 =====================
 
-console.log("\n📦 dk-frontend-skills 技能包安装开始\n");
+console.log("\n📦 mdk-skills 技能包安装开始\n");
 
 if (fs.existsSync(claudeSource)) {
   if (fs.existsSync(claudeDest)) {
@@ -71,7 +71,7 @@ if (fs.existsSync(mdSource)) {
 }
 
 // 输出摘要
-console.log("✅ dk-frontend-skills 安装完成！\n");
+console.log("✅ mdk-skills 安装完成！\n");
 
 if (fs.existsSync(logFile)) {
   const logs = fs.readFileSync(logFile, "utf-8").trim().split("\n");
@@ -83,4 +83,4 @@ if (fs.existsSync(logFile)) {
   console.log("");
 }
 
-console.log("💡 提示：运行 npx dk-skills 可交互选择启用/禁用技能\n");
+console.log("💡 提示：运行 npx mdk-skills 可交互选择启用/禁用技能\n");
