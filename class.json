@@ -1,0 +1,15 @@
+{
+  "Claude Code": { "skillsDir": ".claude/skills", "configFile": "CLAUDE.md" },
+  "Cursor": { "skillsDir": ".cursor/skills", "configFile": ".cursorrules" },
+  "GitHub Copilot": {
+    "skillsDir": ".agents/skills",
+    "configFile": ".github/copilot-instructions.md"
+  },
+  "Codex": { "skillsDir": ".agents/skills", "configFile": "AGENTS.md" },
+  "OpenCode": { "skillsDir": ".agents/skills", "configFile": "AGENTS.md" },
+  "Gemini CLI": { "skillsDir": ".agents/skills", "configFile": "GEMINI.md" },
+  "OpenClaw": { "skillsDir": "skills", "configFile": "SKILL.md" },
+  "Qwen Code": { "skillsDir": ".qwen/skills", "configFile": null },
+  "Trae": { "skillsDir": ".trae/skills", "configFile": null },
+  "Trae CN": { "skillsDir": ".trae/skills", "configFile": null }
+}

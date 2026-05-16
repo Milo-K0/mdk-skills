@@ -1,23 +1,37 @@
 {
   "name": "mdk-skills",
-  "version": "2.1.8",
-  "description": "mdk-engineer - 沉稳靠谱的前端开发助手 Claude Skills 配置包，一键注入 .claude/ 技能目录和 CLAUDE.md 人设配置",
+  "version": "2.4.26",
+  "description": "mdk-skills - Claude Skills 配置管理工具，连接外部技能仓库并注入到项目 .claude/ 目录",
   "author": "XiaoMa",
   "license": "MIT",
   "private": false,
   "files": [
-    ".claude/",
-    "CLAUDE.md",
-    "scripts/"
+    "scripts/web-ui/dist/"
   ],
   "bin": {
-    "mdk-skills": "./scripts/cli.js"
+    "mdk-skills": "./scripts/web-ui/dist/cli.js"
   },
   "scripts": {
-    "postinstall": "node scripts/copy-skills.js"
+    "build:ui": "cd scripts/web-ui && npx vite build",
+    "build:server": "esbuild scripts/cli.js --bundle --platform=node --format=cjs --minify --external:@inquirer/prompts --external:chalk --external:skills --external:vite --external:@vitejs/plugin-vue --outfile=scripts/web-ui/dist/cli.js",
+    "build": "pnpm build:ui && pnpm build:server",
+    "start": "node scripts/web-ui/server.js",
+    "dev": "node scripts/web-ui/server.js"
   },
   "dependencies": {
     "@inquirer/prompts": "^8.4.2",
-    "chalk": "^5.6.2"
+    "chalk": "^5.6.2",
+    "skills": "^1.5.6"
+  },
+  "devDependencies": {
+    "@vicons/ionicons5": "^0.13.0",
+    "@vitejs/plugin-vue": "^6.0.6",
+    "esbuild": "^0.28.0",
+    "highlight.js": "^11.11.1",
+    "marked": "^18.0.3",
+    "naive-ui": "^2.44.1",
+    "vite": "^8.0.11",
+    "vue": "^3.5.34",
+    "vue-router": "^5.0.6"
   }
 }

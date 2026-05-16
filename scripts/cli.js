@@ -2,7 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { getPackageSkills, getUserSkills, getSkillsSource } = require("./core");
+const { getPackageSkills, getUserSkills, getSkillsSource, backupDir, listSkillDirs, copyDir } = require("./core");
 
 // npx 运行时：process.cwd() 是用户项目目录
 // __dirname 是包内 scripts/ 目录
@@ -14,30 +14,44 @@ const projectRoot = (() => {
     return process.cwd();
   }
 })();
-const packageDir = path.join(__dirname, "..");
-const skillsSource = getSkillsSource(projectRoot, packageDir);
-const claudeDest = path.join(projectRoot, ".claude");
-const skillsDest = path.join(claudeDest, "skills");
-const settingsPath = path.join(claudeDest, "settings.json");
-const pkgSkillsSource = path.join(skillsSource, ".claude", "skills");
+
+let skillsSource;
+let claudeDest;
+let skillsDest;
+let settingsPath;
+let pkgSkillsSource;
+
+async function pathExists(p) {
+  try { await fs.promises.access(p); return true; } catch { return false; }
+}
+
+async function initPaths() {
+  skillsSource = await getSkillsSource(projectRoot);
+  claudeDest = path.join(projectRoot, ".claude");
+  skillsDest = path.join(claudeDest, "skills");
+  settingsPath = path.join(claudeDest, "settings.json");
+  pkgSkillsSource = skillsSource
+    ? path.join(skillsSource, ".claude", "skills")
+    : null;
+}
 
 // ---------- 文件写入 ----------
 
-function readSettings() {
-  if (!fs.existsSync(settingsPath))
+async function readSettings() {
+  if (!(await pathExists(settingsPath)))
     return { skills: {}, always_apply_skills: [] };
   try {
-    return JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
+    return JSON.parse(await fs.promises.readFile(settingsPath, "utf-8"));
   } catch {
     return { skills: {}, always_apply_skills: [] };
   }
 }
 
-function writeSettings(settings) {
-  if (!fs.existsSync(claudeDest)) {
-    fs.mkdirSync(claudeDest, { recursive: true });
+async function writeSettings(settings) {
+  if (!(await pathExists(claudeDest))) {
+    await fs.promises.mkdir(claudeDest, { recursive: true });
   }
-  fs.writeFileSync(
+  await fs.promises.writeFile(
     settingsPath,
     JSON.stringify(settings, null, 2) + "\n",
     "utf-8",
@@ -46,27 +60,12 @@ function writeSettings(settings) {
 
 // ---------- 安装勾选的技能 ----------
 
-// 手动递归拷贝目录，绕开 Windows 中文路径下 fs.cpSync({ recursive: true }) 死锁的 bug
-function copyDirSync(src, dest) {
-  fs.mkdirSync(dest, { recursive: true });
-  for (const item of fs.readdirSync(src)) {
-    const srcPath = path.join(src, item);
-    const destPath = path.join(dest, item);
-    if (fs.statSync(srcPath).isDirectory()) {
-      copyDirSync(srcPath, destPath);
-    } else {
-      fs.copyFileSync(srcPath, destPath);
-    }
-  }
-}
-
-function installSelectedSkills(selectedNames) {
-  // 创建 .claude/ 和 skills/ 目录
-  if (!fs.existsSync(skillsDest)) {
-    fs.mkdirSync(skillsDest, { recursive: true });
+async function installSelectedSkills(selectedNames) {
+  if (!(await pathExists(skillsDest))) {
+    await fs.promises.mkdir(skillsDest, { recursive: true });
   }
 
-  const allPkgSkills = fs.readdirSync(pkgSkillsSource);
+  const allPkgSkills = await listSkillDirs(pkgSkillsSource);
   let installedCount = 0;
 
   for (const name of allPkgSkills) {
@@ -74,25 +73,22 @@ function installSelectedSkills(selectedNames) {
     const dest = path.join(skillsDest, name);
 
     if (selectedNames.includes(name)) {
-      // 勾选了的 → 安装（不存在才装）
-      if (!fs.existsSync(dest)) {
+      if (!(await pathExists(dest))) {
         try {
-          copyDirSync(src, dest);
+          await copyDir(src, dest);
           installedCount++;
         } catch (err) {
           console.error(`  ❌ 安装技能 "${name}" 失败:`, err.message);
         }
       }
     } else {
-      // 没勾选的 → 如果之前装了，删掉
-      if (fs.existsSync(dest)) {
-        fs.rmSync(dest, { recursive: true, force: true });
+      if (await pathExists(dest)) {
+        await fs.promises.rm(dest, { recursive: true, force: true });
       }
     }
   }
 
-  // 生成 settings.json
-  const settings = readSettings();
+  const settings = await readSettings();
   if (!settings.skills) settings.skills = {};
 
   for (const name of allPkgSkills) {
@@ -103,14 +99,19 @@ function installSelectedSkills(selectedNames) {
     settings.skills[name].enabled = enabled;
   }
 
-  writeSettings(settings);
+  await writeSettings(settings);
 
-  // 安装 CLAUDE.md（没有才装）
   const mdSource = path.join(skillsSource, "CLAUDE.md");
   const mdDest = path.join(projectRoot, "CLAUDE.md");
-  if (fs.existsSync(mdSource) && !fs.existsSync(mdDest)) {
-    fs.copyFileSync(mdSource, mdDest);
+  if (await pathExists(mdSource) && !(await pathExists(mdDest))) {
+    await fs.promises.copyFile(mdSource, mdDest);
     console.log("  📝 CLAUDE.md 已创建\n");
+  }
+
+  const profilesSource = path.join(skillsSource, ".claude", "profiles.json");
+  const profilesDest = path.join(claudeDest, "profiles.json");
+  if (await pathExists(profilesSource) && !(await pathExists(profilesDest))) {
+    await fs.promises.copyFile(profilesSource, profilesDest);
   }
 
   return installedCount;
@@ -118,55 +119,50 @@ function installSelectedSkills(selectedNames) {
 
 // ---------- 场景选择（场景 → 一键装技能） ----------
 
-function loadProfiles() {
+async function loadProfiles() {
   const profilesPath = path.join(skillsSource, ".claude", "profiles.json");
-  if (!fs.existsSync(profilesPath)) return null;
+  if (!(await pathExists(profilesPath))) return null;
   try {
-    return JSON.parse(fs.readFileSync(profilesPath, "utf-8")).profiles;
+    return JSON.parse(await fs.promises.readFile(profilesPath, "utf-8")).profiles;
   } catch {
     return null;
   }
 }
 
-function applyProfile(profile) {
-  const pkgSkills = fs.readdirSync(pkgSkillsSource);
-  const settings = readSettings();
+async function applyProfile(profile) {
+  const pkgSkills = await listSkillDirs(pkgSkillsSource);
+  const settings = await readSettings();
 
-  // 确定要启用的技能列表
   let selected;
   if (profile.skills === null) {
-    // null 表示"自定义"，不做操作，由调用方处理
     return;
   } else if (profile.skills.length === 0) {
     selected = [];
   } else {
-    // 只取包内实际存在的技能
     selected = profile.skills.filter((s) => pkgSkills.includes(s));
   }
 
-  // 装启用的、删禁用的
-  if (!fs.existsSync(skillsDest)) {
-    fs.mkdirSync(skillsDest, { recursive: true });
+  if (!(await pathExists(skillsDest))) {
+    await fs.promises.mkdir(skillsDest, { recursive: true });
   }
   for (const name of pkgSkills) {
     const src = path.join(pkgSkillsSource, name);
     const dest = path.join(skillsDest, name);
     if (selected.includes(name)) {
-      if (!fs.existsSync(dest)) {
+      if (!(await pathExists(dest))) {
         try {
-          copyDirSync(src, dest);
+          await copyDir(src, dest);
         } catch (err) {
           console.error(`  ❌ 安装技能 "${name}" 失败:`, err.message);
         }
       }
     } else {
-      if (fs.existsSync(dest)) {
-        fs.rmSync(dest, { recursive: true, force: true });
+      if (await pathExists(dest)) {
+        await fs.promises.rm(dest, { recursive: true, force: true });
       }
     }
   }
 
-  // 更新 settings
   if (!settings.skills) settings.skills = {};
   for (const name of pkgSkills) {
     const enabled = selected.includes(name);
@@ -174,24 +170,26 @@ function applyProfile(profile) {
     settings.skills[name].enabled = enabled;
   }
 
-  // 更新 always_apply_skills
   if (profile.always_apply) {
     settings.always_apply_skills = profile.always_apply;
   }
 
-  // 记录当前活动场景
   settings._active_profile = profile.id;
-  writeSettings(settings);
+  await writeSettings(settings);
 
-  // 安装 CLAUDE.md（没有才装）
   const mdSource = path.join(skillsSource, "CLAUDE.md");
   const mdDest = path.join(projectRoot, "CLAUDE.md");
-  if (fs.existsSync(mdSource) && !fs.existsSync(mdDest)) {
-    fs.copyFileSync(mdSource, mdDest);
+  if (await pathExists(mdSource) && !(await pathExists(mdDest))) {
+    await fs.promises.copyFile(mdSource, mdDest);
     console.log("  📝 CLAUDE.md 已创建\n");
   }
 
-  // 输出结果
+  const profilesSource = path.join(skillsSource, ".claude", "profiles.json");
+  const profilesDest = path.join(claudeDest, "profiles.json");
+  if (await pathExists(profilesSource)) {
+    await fs.promises.copyFile(profilesSource, profilesDest);
+  }
+
   const enabledCount = selected.length;
   const disabledCount = pkgSkills.length - enabledCount;
   console.log(`\n  ✅ 已切换到「${profile.name}」`);
@@ -201,10 +199,10 @@ function applyProfile(profile) {
 async function startSceneSelection() {
   const { select } = await import("@inquirer/prompts");
   const chalk = (await import("chalk")).default;
-  const profiles = loadProfiles();
-  const settings = readSettings();
+  const profiles = await loadProfiles();
+  const settings = await readSettings();
   const activeProfile = settings._active_profile;
-  const hasExistingInstall = fs.existsSync(claudeDest);
+  const hasExistingInstall = await pathExists(claudeDest);
 
   const choices = profiles.map((p) => {
     const isActive = p.id === activeProfile;
@@ -218,7 +216,6 @@ async function startSceneSelection() {
     };
   });
 
-  // 底部加个分隔
   choices.push(
     { name: chalk.dim("────────────────"), value: "__sep__", description: "" },
     { name: "  查看技能清单", value: "__list__", description: "列出所有技能状态" },
@@ -240,7 +237,6 @@ async function startSceneSelection() {
 
   if (selectedId === "__list__") {
     await cmdList();
-    // 看完列表再回到场景选择
     console.log("");
     return startSceneSelection();
   }
@@ -248,13 +244,11 @@ async function startSceneSelection() {
   const profile = profiles.find((p) => p.id === selectedId);
 
   if (profile.skills === null) {
-    // "自定义选择" → 跳到 checkbox
     await startInteractiveMenu();
     return;
   }
 
   if (profile.id === activeProfile) {
-    // 选的已经是当前场景，问要不要微调
     const { confirm } = await import("@inquirer/prompts");
     const tweak = await confirm({
       message: "已是当前场景，是否进入自定义模式微调技能？",
@@ -266,20 +260,20 @@ async function startSceneSelection() {
     return;
   }
 
-  applyProfile(profile);
+  await applyProfile(profile);
 }
 
 // ---------- 命令：list ----------
 
 async function cmdList() {
-  if (!fs.existsSync(claudeDest)) {
+  if (!(await pathExists(claudeDest))) {
     console.log("\n  ⚠️  尚未安装技能，请先运行 npx mdk-skills\n");
     return;
   }
 
   const chalk = (await import("chalk")).default;
-  const pkgSkills = getPackageSkills(skillsSource);
-  const userSkills = getUserSkills(claudeDest);
+  const pkgSkills = await getPackageSkills(skillsSource);
+  const userSkills = await getUserSkills(claudeDest);
 
   const skillMap = new Map();
   for (const s of userSkills) skillMap.set(s.name, s);
@@ -319,27 +313,25 @@ async function cmdList() {
 async function startInteractiveMenu() {
   const { checkbox } = await import("@inquirer/prompts");
 
-  if (!fs.existsSync(pkgSkillsSource)) {
+  if (!(await pathExists(pkgSkillsSource))) {
     console.log("  ⚠️  包内没有找到技能文件\n");
     return;
   }
 
-  const pkgSkills = getPackageSkills(skillsSource);
+  const pkgSkills = await getPackageSkills(skillsSource);
 
   if (pkgSkills.length === 0) {
     console.log("  ⚠️  没有可用技能\n");
     return;
   }
 
-  // 读取已安装状态：已装且启用的默认勾选
-  const userSkills = getUserSkills(claudeDest);
+  const userSkills = await getUserSkills(claudeDest);
   const enabledSet = new Set(
     userSkills.filter((s) => s.enabled).map((s) => s.name),
   );
   const installedSet = new Set(userSkills.map((s) => s.name));
 
-  // 首次运行全部默认勾选（省事），再次运行沿用已有状态
-  const hasExistingInstall = fs.existsSync(claudeDest);
+  const hasExistingInstall = await pathExists(claudeDest);
   const defaultChecked = hasExistingInstall
     ? enabledSet
     : new Set(pkgSkills.map((s) => s.name));
@@ -364,7 +356,7 @@ async function startInteractiveMenu() {
     (name) => !selected.includes(name),
   ).length;
 
-  const installed = installSelectedSkills(selected);
+  const installed = await installSelectedSkills(selected);
 
   const parts = [];
   if (newCount > 0) parts.push(`新装 ${newCount} 个`);
@@ -376,7 +368,7 @@ async function startInteractiveMenu() {
 
 // ---------- 本地源连接管理 ----------
 
-function cmdConnect(repoPath) {
+async function cmdConnect(repoPath) {
   if (!repoPath) {
     console.log("  ⚠️  用法：npx mdk-skills connect <仓库路径>\n");
     return;
@@ -384,95 +376,102 @@ function cmdConnect(repoPath) {
 
   repoPath = path.resolve(repoPath);
 
-  if (!fs.existsSync(path.join(repoPath, ".claude", "skills"))) {
+  if (!(await pathExists(path.join(repoPath, ".claude", "skills")))) {
     console.log(`  ❌ 路径 "${repoPath}" 下没有找到 .claude/skills/\n`);
     return;
   }
 
-  const settings = readSettings();
+  const settings = await readSettings();
   settings._skill_source = repoPath;
-  writeSettings(settings);
+  await writeSettings(settings);
 
-  console.log(`  ✅ 已绑定技能源: ${repoPath}\n`);
-  console.log(`  💡 运行 npx mdk-skills sync 同步技能\n`);
+  console.log(`  ✅ 技能目录已设置: ${repoPath}\n`);
 }
 
 async function cmdSync() {
-  const settings = readSettings();
+  const settings = await readSettings();
   const sourcePath = settings._skill_source;
 
   if (!sourcePath) {
-    console.log("  ⚠️  尚未绑定技能源，请先运行 npx mdk-skills connect <路径>\n");
+    console.log("  ⚠️  尚未绑定技能源\n");
     return;
   }
 
-  if (!fs.existsSync(path.join(sourcePath, ".claude", "skills"))) {
-    console.log(`  ❌ 绑定的路径 "${sourcePath}" 已失效或已移动\n`);
+  if (!(await pathExists(path.join(sourcePath, ".claude")))) {
+    console.log(`  ❌ 绑定的路径 "${sourcePath}" 已失效\n`);
     return;
   }
 
-  const { backupDir, installSkills, installSettings } = require("./core");
-  const logFile = path.join(claudeDest, ".install.log");
-
-  if (fs.existsSync(claudeDest)) {
-    backupDir(claudeDest);
+  const repoClaude = path.join(sourcePath, ".claude");
+  if (await pathExists(repoClaude)) {
+    await backupDir(repoClaude);
   }
 
-  const results = installSkills(
-    path.join(sourcePath, ".claude", "skills"),
-    skillsDest,
-    logFile,
+  const repoSkills = path.join(sourcePath, ".claude", "skills");
+  if (!(await pathExists(repoSkills))) {
+    await fs.promises.mkdir(repoSkills, { recursive: true });
+  }
+  for (const name of await listSkillDirs(skillsDest)) {
+    const src = path.join(skillsDest, name);
+    const dest = path.join(repoSkills, name);
+    if (await pathExists(dest)) {
+      await fs.promises.rm(dest, { recursive: true, force: true });
+    }
+    await copyDir(src, dest);
+  }
+
+  const projectProfiles = path.join(claudeDest, "profiles.json");
+  if (await pathExists(projectProfiles)) {
+    await fs.promises.copyFile(projectProfiles, path.join(sourcePath, ".claude", "profiles.json"));
+  }
+
+  const cleanSettings = { ...settings };
+  delete cleanSettings._skill_source;
+  delete cleanSettings._active_profile;
+  await fs.promises.writeFile(
+    path.join(sourcePath, ".claude", "settings.json"),
+    JSON.stringify(cleanSettings, null, 2) + "\n",
+    "utf-8",
   );
 
-  installSettings(path.join(sourcePath, ".claude"), claudeDest, logFile);
-
-  // 复制 CLAUDE.md
-  const mdSource = path.join(sourcePath, "CLAUDE.md");
-  const mdDest = path.join(projectRoot, "CLAUDE.md");
-  if (fs.existsSync(mdSource)) {
-    fs.copyFileSync(mdSource, mdDest);
+  const projectMd = path.join(projectRoot, "CLAUDE.md");
+  if (await pathExists(projectMd)) {
+    await fs.promises.copyFile(projectMd, path.join(sourcePath, "CLAUDE.md"));
   }
 
-  const installed = results.filter((r) => r.action === "installed").length;
-  const updated = results.filter((r) => r.action === "updated").length;
-  const skipped = results.filter((r) => r.action === "skipped").length;
-
-  console.log(`\n  ✅ 技能同步完成`);
-  if (installed > 0) console.log(`    新装 ${installed} 个`);
-  if (updated > 0) console.log(`    更新 ${updated} 个`);
-  if (skipped > 0) console.log(`    跳过 ${skipped} 个（无变化）`);
-  console.log("");
+  console.log("  ✅ 已同步到仓库\n");
 }
 
-function cmdDisconnect() {
-  const settings = readSettings();
+async function cmdClearSource() {
+  const settings = await readSettings();
   if (!settings._skill_source) {
-    console.log("  ⚠️  当前未绑定任何技能源\n");
+    console.log("  ⚠️  当前未设置任何技能目录\n");
     return;
   }
 
   const oldPath = settings._skill_source;
   delete settings._skill_source;
-  writeSettings(settings);
+  await writeSettings(settings);
 
-  console.log(`  ✅ 已断开技能源: ${oldPath}\n`);
-  console.log(`  💡 恢复为使用 npm 包内置技能\n`);
+  console.log(`  ✅ 已清除技能目录设置: ${oldPath}\n`);
+  console.log(`  💡 运行 npx mdk-skills ui 重新设置\n`);
 }
 
 // ---------- 主入口 ----------
 
-const COMMANDS = ["list", "connect", "sync", "disconnect"];
+const COMMANDS = ["list", "connect", "sync", "clear-source", "ui"];
 
 async function main() {
+  await initPaths();
+
   const command = process.argv[2];
   const args = process.argv.slice(3);
 
   if (!command) {
-    const profiles = loadProfiles();
+    const profiles = await loadProfiles();
     if (profiles) {
       await startSceneSelection();
     } else {
-      // 没有 profiles.json 时回退到原来的 checkbox
       await startInteractiveMenu();
     }
   } else if (command === "--help" || command === "-h") {
@@ -480,31 +479,42 @@ async function main() {
   mdk-skills CLI
 
   用法:
-    npx mdk-skills             场景选择 → 一键安装对应技能
-    npx mdk-skills list        查看已安装的技能
-    npx mdk-skills connect     绑定本地技能源仓库路径
-    npx mdk-skills sync        从绑定的源同步技能
-    npx mdk-skills disconnect  解绑本地源，恢复使用 npm 包内置技能
+    npx mdk-skills connect     设置本地技能目录路径
+    npx mdk-skills sync        将项目中的技能修改推送到仓库
+    npx mdk-skills clear-source 清除技能目录设置
+    npx mdk-skills ui          启动 Web 管理面板
+    npx mdk-skills --connect   设置本地目录后直接进入场景选择
     npx mdk-skills --help      显示帮助
 
-  首次运行选择场景后自动配置技能和 CLAUDE.md
-  再次运行可切换场景或进入自定义模式微调
+  需要先设置技能目录后才能使用完整功能。
+  首次使用请运行 npx mdk-skills ui 进行设置。
 
   示例:
+    npx mdk-skills --connect D:/dev/mdk-skills
     npx mdk-skills connect D:/dev/mdk-skills
     npx mdk-skills sync
-    npx mdk-skills disconnect
-    npx mdk-skills
-    npx mdk-skills list
+    npx mdk-skills ui
 `);
-  } else if (command === "list") {
-    await cmdList();
+  } else if (command === "--connect") {
+    await cmdConnect(args[0]);
+    await initPaths();
+    if (skillsSource) {
+      const profiles = await loadProfiles();
+      if (profiles) {
+        await startSceneSelection();
+      } else {
+        await startInteractiveMenu();
+      }
+    }
   } else if (command === "connect") {
-    cmdConnect(args[0]);
+    await cmdConnect(args[0]);
   } else if (command === "sync") {
+    if (!skillsSource) { console.log("  ⚠️  未设置技能目录，请先运行 npx mdk-skills ui\n"); return; }
     await cmdSync();
-  } else if (command === "disconnect") {
-    cmdDisconnect();
+  } else if (command === "clear-source") {
+    await cmdClearSource();
+  } else if (command === "ui") {
+    require("./web-ui/server");
   } else {
     console.log(`  未知命令: ${command}\n  可用: ${COMMANDS.join(", ")}\n`);
     process.exit(1);

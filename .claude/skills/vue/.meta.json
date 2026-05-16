@@ -1,6 +1,0 @@
-{
-  "name": "vue",
-  "version": "1.0.0",
-  "description": "Vue 3 组件/组合式函数开发，Composition API 最佳实践",
-  "tags": ["vue", "frontend", "composition-api"]
-}
