@@ -1,15 +1,5 @@
 {
-  "skills": {
-    "algorithmic-art": {
-      "enabled": true
-    },
-    "brand-guidelines": {
-      "enabled": true
-    },
-    "doc-coauthoring": {
-      "enabled": true
-    }
-  },
+  "skills": {},
   "always_apply_skills": [],
   "_active_profile": "profile_mp3ovu1y",
   "_skill_source": "D:\\软件\\test-skills",

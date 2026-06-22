@@ -1,0 +1,74 @@
+{
+  "algorithmic-art": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.299Z"
+  },
+  "brand-guidelines": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.308Z"
+  },
+  "canvas-design": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.379Z"
+  },
+  "claude-api": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.422Z"
+  },
+  "doc-coauthoring": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.434Z"
+  },
+  "docx": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.488Z"
+  },
+  "frontend-design": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.497Z"
+  },
+  "internal-comms": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.505Z"
+  },
+  "mcp-builder": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.525Z"
+  },
+  "pdf": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.543Z"
+  },
+  "pptx": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.591Z"
+  },
+  "skill-creator": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.621Z"
+  },
+  "slack-gif-creator": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.765Z"
+  },
+  "template-skill": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:44.855Z"
+  },
+  "theme-factory": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:45.231Z"
+  },
+  "web-artifacts-builder": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:45.243Z"
+  },
+  "webapp-testing": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:45.255Z"
+  },
+  "xlsx": {
+    "url": "anthropics/skills",
+    "pulledAt": "2026-05-16T09:51:45.301Z"
+  }
+}

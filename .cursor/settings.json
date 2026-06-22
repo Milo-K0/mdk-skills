@@ -1,0 +1,59 @@
+{
+  "skills": {
+    "algorithmic-art": {
+      "enabled": true
+    },
+    "brand-guidelines": {
+      "enabled": true
+    },
+    "canvas-design": {
+      "enabled": true
+    },
+    "claude-api": {
+      "enabled": true
+    },
+    "doc-coauthoring": {
+      "enabled": true
+    },
+    "docx": {
+      "enabled": true
+    },
+    "frontend-design": {
+      "enabled": true
+    },
+    "internal-comms": {
+      "enabled": true
+    },
+    "mcp-builder": {
+      "enabled": true
+    },
+    "pdf": {
+      "enabled": true
+    },
+    "pptx": {
+      "enabled": true
+    },
+    "skill-creator": {
+      "enabled": true
+    },
+    "slack-gif-creator": {
+      "enabled": true
+    },
+    "template-skill": {
+      "enabled": true
+    },
+    "theme-factory": {
+      "enabled": true
+    },
+    "web-artifacts-builder": {
+      "enabled": true
+    },
+    "webapp-testing": {
+      "enabled": true
+    },
+    "xlsx": {
+      "enabled": true
+    }
+  },
+  "always_apply_skills": []
+}

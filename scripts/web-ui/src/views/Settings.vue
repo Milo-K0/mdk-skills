@@ -118,6 +118,33 @@
       </div>
     </n-card>
 
+    <!-- AI 助手设置 -->
+    <n-card title="AI 助手" size="small" class="section">
+      <div class="agent-select-row">
+        <n-select
+          v-model:value="currentAgent"
+          :options="agentOptions"
+          :loading="loadingAgent"
+          style="flex:1"
+          @update:value="onSwitchAgent"
+        />
+        <n-button size="small" @click="showAgentManager = true">管理</n-button>
+      </div>
+      <div v-if="currentAgentConfig" class="agent-config-info">
+        <span class="agent-config-label">技能目录：</span>
+        <code>{{ currentAgentConfig.skillsDir }}</code>
+        <span v-if="currentAgentConfig.configFile" class="agent-config-sep">|</span>
+        <span v-if="currentAgentConfig.configFile" class="agent-config-label">配置文件：</span>
+        <code v-if="currentAgentConfig.configFile">{{ currentAgentConfig.configFile }}</code>
+      </div>
+    </n-card>
+
+    <AgentManagerModal
+      v-model:show="showAgentManager"
+      :agents="allAgents"
+      @save="onSaveAgents"
+    />
+
     <!-- 创建 README.md 对话框 -->
     <ModalComp
       :show="showReadmeDialog"
@@ -177,6 +204,7 @@ import { ref, computed, onMounted } from "vue";
 import { useMessage, useDialog } from "naive-ui";
 import ModalComp from "../components/ModalComp.vue";
 import DirPickerModal from "../components/DirPickerModal.vue";
+import AgentManagerModal from "../components/AgentManagerModal.vue";
 import {
   getSource,
   connectSource,
@@ -184,6 +212,9 @@ import {
   syncSource,
   initSource,
   createReadme,
+  getAgent,
+  switchAgent,
+  saveAgents,
 } from "../api/skills";
 import { useAction } from "../composables/useAction";
 
@@ -214,6 +245,58 @@ const readmeForm = ref({
 const showDirPicker = ref(false);
 const dirConnecting = ref(false);
 const dirError = ref("");
+
+// Agent 设置
+const currentAgent = ref("");
+const loadingAgent = ref(false);
+const allAgents = ref([]);
+const showAgentManager = ref(false);
+
+const currentAgentConfig = computed(() => {
+  return allAgents.value.find((a) => a.name === currentAgent.value) || null;
+});
+
+const agentOptions = computed(() => {
+  return allAgents.value.map((a) => ({
+    label: a.name + (a.isDefault ? "" : " (自定义)"),
+    value: a.name,
+  }));
+});
+
+async function loadAgent() {
+  loadingAgent.value = true;
+  try {
+    const res = await getAgent();
+    if (res) {
+      currentAgent.value = res.current;
+      allAgents.value = res.agents || [];
+    }
+  } catch {} finally {
+    loadingAgent.value = false;
+  }
+}
+
+async function onSwitchAgent(name) {
+  const res = await switchAgent(name);
+  if (!res?.ok) {
+    message.error(res?.error || "切换失败");
+    await loadAgent();
+  } else {
+    message.success(`已切换到 ${name}`);
+    emit("refresh");
+  }
+}
+
+async function onSaveAgents(customList) {
+  const res = await saveAgents(customList);
+  if (res?.ok) {
+    message.success("Agent 列表已保存");
+    await loadAgent();
+    emit("refresh");
+  } else {
+    message.error(res?.error || "保存失败");
+  }
+}
 
 const hasReadmeMissing = computed(() => {
   if (!sourceInfo.value.readmeStatus) return false;
@@ -360,7 +443,10 @@ async function onDirSelect(path) {
   }
 }
 
-onMounted(loadSource);
+onMounted(() => {
+  loadSource();
+  loadAgent();
+});
 </script>
 
 <style scoped>
@@ -458,6 +544,33 @@ onMounted(loadSource);
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.agent-select-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agent-config-info {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #666;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.agent-config-info code {
+  font-size: 12px;
+  background: rgba(0, 0, 0, 0.06);
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+.agent-config-label {
+  color: #999;
+}
+.agent-config-sep {
+  color: #ddd;
 }
 
 .danger-label {

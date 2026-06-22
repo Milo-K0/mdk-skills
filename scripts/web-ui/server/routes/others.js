@@ -24,7 +24,7 @@ function register(router) {
   // ----------------------------------------------------------------
   router.get("/api/skills-readme", async (req, res) => {
     if (!ctx.skillsSource) return utils.sendJSON(res, { content: null, found: false });
-    const p = path.join(ctx.skillsSource, ".claude", "skills", "README.md");
+    const p = path.join(ctx.skillsSource, "skills", "README.md");
     let content = null;
     if (await utils.pathExists(p)) {
       content = await fs.promises.readFile(p, "utf-8");
@@ -33,14 +33,16 @@ function register(router) {
   });
 
   // ----------------------------------------------------------------
-  // GET /api/claudemd — 获取 CLAUDE.md 内容
+  // GET /api/claudemd — 获取 Agent 配置文件内容
   // ----------------------------------------------------------------
   router.get("/api/claudemd", async (req, res) => {
-    const paths = ctx.skillsSource
-      ? [path.join(ctx.skillsSource, "CLAUDE.md"), path.join(ctx.projectRoot, "CLAUDE.md")]
+    const agentCfg = ctx.getAgentConfig();
+    const configFileName = agentCfg.configFile;
+    const configPaths = ctx.skillsSource && configFileName
+      ? [path.join(ctx.skillsSource, configFileName), path.join(ctx.projectRoot, configFileName)]
       : [path.join(ctx.projectRoot, "CLAUDE.md")];
     let content = null;
-    for (const p of paths) {
+    for (const p of configPaths) {
       if (await utils.pathExists(p)) {
         content = await fs.promises.readFile(p, "utf-8");
         break;
@@ -54,8 +56,8 @@ function register(router) {
   // ----------------------------------------------------------------
   router.post("/api/readme/create", async (req, res) => {
     const body = await utils.parseBody(req);
-    const settings = await ctx.readSettings();
-    const sourcePath = settings._skill_source;
+    const mdkSettings = await ctx.readMdkSettings();
+    const sourcePath = mdkSettings.sourcePath;
     if (!sourcePath) return utils.sendJSON(res, { error: "未绑定本地源" }, 400);
 
     const { root, skills, projectName, teamName } = body;
@@ -64,7 +66,7 @@ function register(router) {
     const created = [];
     const skipped = [];
 
-    const skillsDir = path.join(sourcePath, ".claude", "skills");
+    const skillsDir = path.join(sourcePath, "skills");
     const skillNames = await utils.pathExists(skillsDir)
       ? await core.listSkillDirs(skillsDir)
       : [];
@@ -225,7 +227,7 @@ ${skillsList}
     const dirPath = body.path;
     if (!dirPath) return utils.sendJSON(res, { error: "缺少路径" }, 400);
 
-    const skillsDir = path.join(dirPath, ".claude", "skills");
+    const skillsDir = path.join(dirPath, "skills");
     const valid = await utils.pathExists(skillsDir);
     let skillCount = 0;
     if (valid) {

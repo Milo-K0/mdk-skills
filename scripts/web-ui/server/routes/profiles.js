@@ -48,11 +48,10 @@ function register(router) {
       return utils.sendJSON(res, { error: "未设置技能目录，请在设置中连接" }, 400);
     }
 
-    const profilesPath = path.join(ctx.skillsSource, ".claude", "profiles.json");
     let data = { version: 1, profiles: [] };
-    if (await utils.pathExists(profilesPath)) {
+    if (await utils.pathExists(ctx.mdkProfilesPath)) {
       try {
-        data = JSON.parse(await fs.promises.readFile(profilesPath, "utf-8"));
+        data = JSON.parse(await fs.promises.readFile(ctx.mdkProfilesPath, "utf-8"));
       } catch (e) { console.error("读取 profiles.json 失败:", e.message); }
     }
 
@@ -80,11 +79,7 @@ function register(router) {
       });
     }
 
-    await fs.promises.writeFile(profilesPath, JSON.stringify(data, null, 2) + "\n", "utf-8");
-
-    // 同步到项目 .claude
-    const projectProfilesPath = path.join(ctx.claudeDest, "profiles.json");
-    await fs.promises.writeFile(projectProfilesPath, JSON.stringify(data, null, 2) + "\n", "utf-8");
+    await fs.promises.writeFile(ctx.mdkProfilesPath, JSON.stringify(data, null, 2) + "\n", "utf-8");
 
     return utils.sendJSON(res, { ok: true, profiles: data.profiles });
   });
@@ -103,20 +98,15 @@ function register(router) {
     if (id === "custom")
       return utils.sendJSON(res, { error: "不能删除内置场景" }, 403);
 
-    const profilesPath = path.join(ctx.skillsSource, ".claude", "profiles.json");
-    if (!(await utils.pathExists(profilesPath)))
+    if (!(await utils.pathExists(ctx.mdkProfilesPath)))
       return utils.sendJSON(res, { error: "场景文件不存在" }, 404);
 
-    const data = JSON.parse(await fs.promises.readFile(profilesPath, "utf-8"));
+    const data = JSON.parse(await fs.promises.readFile(ctx.mdkProfilesPath, "utf-8"));
     const index = data.profiles.findIndex((p) => p.id === id);
     if (index === -1) return utils.sendJSON(res, { error: "场景不存在" }, 404);
 
     data.profiles.splice(index, 1);
-    await fs.promises.writeFile(profilesPath, JSON.stringify(data, null, 2) + "\n", "utf-8");
-
-    // 同步到项目 .claude
-    const projectProfilesPath = path.join(ctx.claudeDest, "profiles.json");
-    await fs.promises.writeFile(projectProfilesPath, JSON.stringify(data, null, 2) + "\n", "utf-8");
+    await fs.promises.writeFile(ctx.mdkProfilesPath, JSON.stringify(data, null, 2) + "\n", "utf-8");
 
     return utils.sendJSON(res, { ok: true });
   });

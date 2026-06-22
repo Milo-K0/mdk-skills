@@ -3,7 +3,22 @@ const path = require("path");
 const core = require("../../core");
 const utils = require("./utils");
 
-// ---------- 路径（与 cli.js 保持一致）----------
+// ---------- 预设 Agent ----------
+
+const DEFAULT_AGENTS = {
+  "Claude Code": { skillsDir: ".claude/skills", configFile: "CLAUDE.md" },
+  "Cursor": { skillsDir: ".cursor/skills", configFile: ".cursorrules" },
+  "GitHub Copilot": { skillsDir: ".agents/skills", configFile: ".github/copilot-instructions.md" },
+  "Codex": { skillsDir: ".agents/skills", configFile: "AGENTS.md" },
+  "OpenCode": { skillsDir: ".agents/skills", configFile: "AGENTS.md" },
+  "Gemini CLI": { skillsDir: ".agents/skills", configFile: "GEMINI.md" },
+  "OpenClaw": { skillsDir: "skills", configFile: "SKILL.md" },
+  "Qwen Code": { skillsDir: ".qwen/skills", configFile: null },
+  "Trae": { skillsDir: ".trae/skills", configFile: null },
+  "Trae CN": { skillsDir: ".trae/skills", configFile: null },
+};
+
+// ---------- 路径 ----------
 
 const projectRoot = (() => {
   try {
@@ -13,14 +28,69 @@ const projectRoot = (() => {
   }
 })();
 
+const mdkRoot = path.join(projectRoot, ".skills-manager");
+const mdkSettingsPath = path.join(mdkRoot, "settings.json");
+const mdkAgentsPath = path.join(mdkRoot, "agents.json");
+const mdkProfilesPath = path.join(mdkRoot, "profiles.json");
+const mdkPullSourcePath = path.join(mdkRoot, "pull-source.json");
+
 // 初始为 null，refreshSource() 执行后赋值
 let skillsSource = null;
-const claudeDest = path.join(projectRoot, ".claude");
-const skillsDest = path.join(claudeDest, "skills");
-const settingsPath = path.join(claudeDest, "settings.json");
 let pkgSkillsSource = null;
 
-// skills 包二进制路径
+// ---------- Agent 配置 ----------
+
+function loadAgentsMap() {
+  const all = { ...DEFAULT_AGENTS };
+  try {
+    if (fs.existsSync(mdkAgentsPath)) {
+      const custom = JSON.parse(fs.readFileSync(mdkAgentsPath, "utf-8"));
+      Object.assign(all, custom);
+    }
+  } catch {}
+  return all;
+}
+
+let agentsMap = loadAgentsMap();
+let currentAgentName = "Claude Code";
+let _agentDest = path.join(projectRoot, ".claude");
+let _agentSkillsDest = path.join(_agentDest, "skills");
+let _agentSettingsPath = path.join(_agentDest, "settings.json");
+
+function reloadAgentConfig() {
+  agentsMap = loadAgentsMap();
+  try {
+    if (fs.existsSync(mdkSettingsPath)) {
+      const s = JSON.parse(fs.readFileSync(mdkSettingsPath, "utf-8"));
+      currentAgentName = s.agent || "Claude Code";
+    }
+  } catch {}
+  const cfg = agentsMap[currentAgentName] || agentsMap["Claude Code"];
+  const parent = path.dirname(cfg.skillsDir);
+  _agentDest = path.join(projectRoot, parent);
+  _agentSkillsDest = path.join(projectRoot, cfg.skillsDir);
+  _agentSettingsPath = path.join(_agentDest, "settings.json");
+  return cfg;
+}
+
+reloadAgentConfig();
+
+function getAgentConfig(name) {
+  if (name) return agentsMap[name] || agentsMap["Claude Code"];
+  return agentsMap[currentAgentName] || agentsMap["Claude Code"];
+}
+
+function getAgentList() {
+  return Object.entries(agentsMap).map(([name, cfg]) => ({
+    name,
+    skillsDir: cfg.skillsDir,
+    configFile: cfg.configFile,
+    isDefault: !!DEFAULT_AGENTS[name],
+  }));
+}
+
+// ---------- skills 包二进制路径 ----------
+
 const skillsBin = (() => {
   try {
     const skillsPkg = require.resolve("skills/package.json");
@@ -38,33 +108,56 @@ const skillsBin = (() => {
   return `"${path.join(binDir, process.platform === "win32" ? "skills.cmd" : "skills")}"`;
 })();
 
+// ---------- 刷新源 ----------
+
 async function refreshSource() {
-  skillsSource = await core.getSkillsSource(projectRoot);
-  pkgSkillsSource = skillsSource ? path.join(skillsSource, ".claude", "skills") : null;
+  const s = await readMdkSettings();
+  skillsSource = s.sourcePath || null;
+  pkgSkillsSource = skillsSource ? path.join(skillsSource, "skills") : null;
 }
 
-// ---------- Settings（异步）----------
+// ---------- 文件工具 ----------
 
 async function pathExists(p) {
   try { await fs.promises.access(p); return true; } catch { return false; }
 }
 
+// ---------- mdk-skills 自有设置 ----------
+
+async function readMdkSettings() {
+  if (!(await pathExists(mdkSettingsPath))) return {};
+  try {
+    return JSON.parse(await fs.promises.readFile(mdkSettingsPath, "utf-8"));
+  } catch {
+    return {};
+  }
+}
+
+async function writeMdkSettings(data) {
+  if (!(await pathExists(mdkRoot))) {
+    await fs.promises.mkdir(mdkRoot, { recursive: true });
+  }
+  await fs.promises.writeFile(mdkSettingsPath, JSON.stringify(data, null, 2) + "\n", "utf-8");
+}
+
+// ---------- Agent 目录 Settings（通用 skills 启用状态）----------
+
 async function readSettings() {
-  if (!(await pathExists(settingsPath)))
+  if (!(await pathExists(_agentSettingsPath)))
     return { skills: {}, always_apply_skills: [] };
   try {
-    return JSON.parse(await fs.promises.readFile(settingsPath, "utf-8"));
+    return JSON.parse(await fs.promises.readFile(_agentSettingsPath, "utf-8"));
   } catch {
     return { skills: {}, always_apply_skills: [] };
   }
 }
 
 async function writeSettings(settings) {
-  if (!(await pathExists(claudeDest))) {
-    await fs.promises.mkdir(claudeDest, { recursive: true });
+  if (!(await pathExists(_agentDest))) {
+    await fs.promises.mkdir(_agentDest, { recursive: true });
   }
   await fs.promises.writeFile(
-    settingsPath,
+    _agentSettingsPath,
     JSON.stringify(settings, null, 2) + "\n",
     "utf-8",
   );
@@ -72,23 +165,20 @@ async function writeSettings(settings) {
 
 // ---------- pull-source 存储 ----------
 
-function getPullSourcePath() {
-  return path.join(pkgSkillsSource, ".pull-source.json");
-}
-
 async function readPullSource() {
-  if (!pkgSkillsSource) return {};
-  const filePath = getPullSourcePath();
-  if (!(await pathExists(filePath))) return {};
+  if (!(await pathExists(mdkPullSourcePath))) return {};
   try {
-    return JSON.parse(await fs.promises.readFile(filePath, "utf-8"));
+    return JSON.parse(await fs.promises.readFile(mdkPullSourcePath, "utf-8"));
   } catch {
     return {};
   }
 }
 
 async function writePullSource(data) {
-  await fs.promises.writeFile(getPullSourcePath(), JSON.stringify(data, null, 2) + "\n", "utf-8");
+  if (!(await pathExists(mdkRoot))) {
+    await fs.promises.mkdir(mdkRoot, { recursive: true });
+  }
+  await fs.promises.writeFile(mdkPullSourcePath, JSON.stringify(data, null, 2) + "\n", "utf-8");
 }
 
 async function addPullSource(skillName, url) {
@@ -100,11 +190,9 @@ async function addPullSource(skillName, url) {
 // ---------- profiles ----------
 
 async function loadProfiles() {
-  if (!skillsSource) return null;
-  const profilesPath = path.join(skillsSource, ".claude", "profiles.json");
-  if (!(await pathExists(profilesPath))) return null;
+  if (!(await pathExists(mdkProfilesPath))) return null;
   try {
-    return JSON.parse(await fs.promises.readFile(profilesPath, "utf-8")).profiles;
+    return JSON.parse(await fs.promises.readFile(mdkProfilesPath, "utf-8")).profiles;
   } catch {
     return null;
   }
@@ -134,12 +222,12 @@ async function applyProfile(profile, { copyDir, safeRm }) {
     selected = profile.skills.filter((s) => pkgSkills.includes(s));
   }
 
-  if (!(await pathExists(skillsDest))) {
-    await fs.promises.mkdir(skillsDest, { recursive: true });
+  if (!(await pathExists(_agentSkillsDest))) {
+    await fs.promises.mkdir(_agentSkillsDest, { recursive: true });
   }
   for (const name of pkgSkills) {
     const src = path.join(pkgSkillsSource, name);
-    const dest = path.join(skillsDest, name);
+    const dest = path.join(_agentSkillsDest, name);
     if (selected.includes(name)) {
       if (!(await pathExists(dest))) {
         try { await copyDir(src, dest); } catch (err) {
@@ -168,22 +256,16 @@ async function applyProfile(profile, { copyDir, safeRm }) {
         delete settings.skills[name];
       }
     }
-    if (profile.always_apply) {
-      settings.always_apply_skills = profile.always_apply;
-    }
-    settings._active_profile = profile.id;
     await writeSettings(settings);
 
-    const profilesSource = path.join(skillsSource, ".claude", "profiles.json");
-    const profilesDest = path.join(claudeDest, "profiles.json");
-    if (await pathExists(profilesSource)) {
-      await fs.promises.copyFile(profilesSource, profilesDest);
-    }
-
-    const mdSource = path.join(skillsSource, "CLAUDE.md");
-    const mdDest = path.join(projectRoot, "CLAUDE.md");
-    if (await pathExists(mdSource) && !(await pathExists(mdDest))) {
-      await fs.promises.copyFile(mdSource, mdDest);
+    // 写 Agent 配置文件（从源复制，首次）
+    const agentCfg = getAgentConfig();
+    if (agentCfg.configFile) {
+      const configSource = path.join(skillsSource, agentCfg.configFile);
+      const configDest = path.join(projectRoot, agentCfg.configFile);
+      if (await pathExists(configSource) && !(await pathExists(configDest))) {
+        await fs.promises.copyFile(configSource, configDest);
+      }
     }
   }
 
@@ -198,8 +280,8 @@ async function applyProfile(profile, { copyDir, safeRm }) {
 
 async function installSelectedSkills(selectedNames, { copyDir, safeRm }) {
   if (!(await pathExists(pkgSkillsSource))) return { installed: 0, locked: [] };
-  if (!(await pathExists(skillsDest))) {
-    await fs.promises.mkdir(skillsDest, { recursive: true });
+  if (!(await pathExists(_agentSkillsDest))) {
+    await fs.promises.mkdir(_agentSkillsDest, { recursive: true });
   }
   const allPkgSkills = await core.listSkillDirs(pkgSkillsSource);
   let installedCount = 0;
@@ -207,7 +289,7 @@ async function installSelectedSkills(selectedNames, { copyDir, safeRm }) {
 
   for (const name of allPkgSkills) {
     const src = path.join(pkgSkillsSource, name);
-    const dest = path.join(skillsDest, name);
+    const dest = path.join(_agentSkillsDest, name);
     if (selectedNames.includes(name)) {
       if (!(await pathExists(dest))) {
         try { await copyDir(src, dest); installedCount++; } catch (err) {
@@ -231,10 +313,14 @@ async function installSelectedSkills(selectedNames, { copyDir, safeRm }) {
   }
   await writeSettings(settings);
 
-  const mdSource = path.join(skillsSource, "CLAUDE.md");
-  const mdDest = path.join(projectRoot, "CLAUDE.md");
-  if (await pathExists(mdSource) && !(await pathExists(mdDest))) {
-    await fs.promises.copyFile(mdSource, mdDest);
+  // 写 Agent 配置文件（从源复制，首次）
+  const agentCfg = getAgentConfig();
+  if (agentCfg.configFile) {
+    const configSource = path.join(skillsSource, agentCfg.configFile);
+    const configDest = path.join(projectRoot, agentCfg.configFile);
+    if (await pathExists(configSource) && !(await pathExists(configDest))) {
+      await fs.promises.copyFile(configSource, configDest);
+    }
   }
 
   return { installed: installedCount, locked };
@@ -244,12 +330,22 @@ async function installSelectedSkills(selectedNames, { copyDir, safeRm }) {
 
 const ctx = {
   projectRoot,
-  claudeDest,
-  skillsDest,
+  get claudeDest() { return _agentDest; },
+  get skillsDest() { return _agentSkillsDest; },
+  get settingsPath() { return _agentSettingsPath; },
   get skillsSource() { return skillsSource; },
   get pkgSkillsSource() { return pkgSkillsSource; },
   skillsBin,
+  mdkRoot,
+  mdkSettingsPath,
+  mdkProfilesPath,
+  mdkPullSourcePath,
   refreshSource,
+  reloadAgentConfig,
+  getAgentConfig,
+  getAgentList,
+  readMdkSettings,
+  writeMdkSettings,
   readSettings,
   writeSettings,
   readPullSource,

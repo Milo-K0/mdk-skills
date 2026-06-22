@@ -232,8 +232,8 @@ function register(router) {
   // GET /api/source-names — 获取别名映射
   // ----------------------------------------------------------------
   router.get("/api/source-names", async (req, res) => {
-    const settings = await ctx.readSettings();
-    const sourceNames = settings._sourceNames || {};
+    const mdkSettings = await ctx.readMdkSettings();
+    const sourceNames = mdkSettings._sourceNames || {};
     const pullSource = await ctx.readPullSource();
     const knownUrls = [...new Set(Object.values(pullSource).map(v => v.url))].filter(Boolean);
     return utils.sendJSON(res, { names: sourceNames, knownUrls });
@@ -242,9 +242,9 @@ function register(router) {
   // POST /api/source-names — 保存别名映射
   router.post("/api/source-names", async (req, res) => {
     const body = await utils.parseBody(req);
-    const settings = await ctx.readSettings();
-    settings._sourceNames = body.names || {};
-    await ctx.writeSettings(settings);
+    const mdkSettings = await ctx.readMdkSettings();
+    mdkSettings._sourceNames = body.names || {};
+    await ctx.writeMdkSettings(mdkSettings);
     return utils.sendJSON(res, { ok: true });
   });
 

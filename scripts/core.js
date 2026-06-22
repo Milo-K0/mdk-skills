@@ -179,7 +179,11 @@ async function readMeta(skillDir) {
 // ---------- 获取包内技能列表 ----------
 
 async function getPackageSkills(packageDir) {
-  const skillsSource = path.join(packageDir, ".claude", "skills");
+  // skills/ 优先，.claude/skills/ 回退
+  let skillsSource = path.join(packageDir, "skills");
+  if (!(await pathExists(skillsSource))) {
+    skillsSource = path.join(packageDir, ".claude", "skills");
+  }
   const names = await listSkillDirs(skillsSource);
   const result = [];
   for (const name of names) {
@@ -198,10 +202,19 @@ async function getPackageSkills(packageDir) {
 // ---------- 获取技能源路径 ----------
 
 async function getSkillsSource(projectRoot) {
-  const settingsPath = path.join(projectRoot, ".claude", "settings.json");
-  if (await pathExists(settingsPath)) {
+  // 新路径：.skills-manager/settings.json.sourcePath
+  const mdkSettingsPath = path.join(projectRoot, ".skills-manager", "settings.json");
+  if (await pathExists(mdkSettingsPath)) {
     try {
-      const s = JSON.parse(await fs.promises.readFile(settingsPath, "utf-8"));
+      const s = JSON.parse(await fs.promises.readFile(mdkSettingsPath, "utf-8"));
+      if (s.sourcePath) return s.sourcePath;
+    } catch {}
+  }
+  // 旧路径回退：.claude/settings.json._skill_source
+  const oldSettingsPath = path.join(projectRoot, ".claude", "settings.json");
+  if (await pathExists(oldSettingsPath)) {
+    try {
+      const s = JSON.parse(await fs.promises.readFile(oldSettingsPath, "utf-8"));
       if (s._skill_source) return s._skill_source;
     } catch {}
   }

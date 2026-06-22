@@ -265,3 +265,21 @@ export function installFromMarket(repo, skillName) {
     body: JSON.stringify({ repo, skillName }),
   });
 }
+
+export function getAgent() {
+  return request("/agent");
+}
+
+export function switchAgent(agent) {
+  return request("/agent", {
+    method: "POST",
+    body: JSON.stringify({ agent }),
+  });
+}
+
+export function saveAgents(agents) {
+  return request("/agents", {
+    method: "POST",
+    body: JSON.stringify({ agents }),
+  });
+}
